@@ -11,5 +11,6 @@ extension Geomview.OFF.Error {
         case divisor
         case truncated
         case excess
+        case cancelled
     }
 }

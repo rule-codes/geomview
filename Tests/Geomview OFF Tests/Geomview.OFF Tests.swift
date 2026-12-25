@@ -284,3 +284,39 @@ extension `Geomview.OFF Tests` {
         }
     }
 }
+
+extension `Geomview.OFF Tests` {
+    fileprivate static func second() -> () -> Bool {
+        var asked = 0
+        return {
+            asked += 1
+            return asked == 2
+        }
+    }
+
+    @Test
+    func `The caller chooses how a text writes its numbers, and a real colour keeps its point`() throws {
+        let document = try OFF(
+            header: OFF.Header([.color]),
+            vertices: [OFF.Vertex([1, 0.5, 0], color: OFF.Vertex.Color(red: 1, green: 0, blue: 1e-7))],
+            faces: [OFF.Face([0], color: .reals(red: 2e-7, green: 1, blue: 0))]
+        )
+        let bytes = try document.serialize { Int(exactly: $0).map(String.init) ?? "\($0)" }
+        #expect(bytes == Array(utf8: "COFF\n1 1 0\n1 0.5 0 1.0 0.0 1.0e-07 1.0\n1 0 2.0e-07 1.0 0.0\n"))
+        #expect(try OFF.parse(bytes) == document)
+        #expect(try OFF.parse(document.serialize()) == document)
+    }
+
+    @Test(arguments: OFF.Encoding.allCases)
+    func `Reading and writing stop when they are cancelled`(_ encoding: Geomview.OFF.Encoding) throws {
+        let document = try OFF(header: OFF.Header(encoding: encoding), vertices: Self.vertices(2000), faces: [])
+        let reading = #expect(throws: OFF.Error.self) {
+            try OFF.parse(document.serialize(), isCancelled: Self.second())
+        }
+        let writing = #expect(throws: OFF.Error.self) {
+            try document.serialize(isCancelled: Self.second()) { "\($0)" }
+        }
+        #expect(reading?.reason == .cancelled)
+        #expect(writing == OFF.Error(.cancelled, at: .vertex(512)))
+    }
+}
