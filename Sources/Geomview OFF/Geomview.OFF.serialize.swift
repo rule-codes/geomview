@@ -23,11 +23,11 @@ extension Geomview.OFF {
     ) throws(Failure) -> [Byte] {
         var output: [Byte] = []
         for comment in comments {
-            Self.append("#", to: &output)
+            output.append(utf8: "#")
             output += comment.bytes
-            Self.append("\n", to: &output)
+            output.append(utf8: "\n")
         }
-        Self.append(header.keyword, to: &output)
+        output.append(utf8: header.keyword)
         switch header.encoding {
         case .ascii: try text(into: &output, number: number, pause: pause)
         case .binary: try binary(into: &output, pause: pause)
@@ -37,30 +37,19 @@ extension Geomview.OFF {
 }
 
 extension Geomview.OFF {
-    private static func append(_ text: String, to output: inout [Byte]) {
-        output.append(contentsOf: text.utf8.lazy.map(Byte.init(bitPattern:)))
-    }
-
     private func text<Failure: Swift::Error>(
         into output: inout [Byte],
         number: (Double) -> String,
         pause: (Error.Place) throws(Failure) -> Void
     ) throws(Failure) {
-        var text = header.dimension.map { "\n\($0.value)" } ?? ""
-        text += "\n\(vertices.count) \(faces.count) 0\n"
-        func pass() {
-            output += Array(utf8: text)
-            text = ""
-        }
+        if let dimension = header.dimension { output.append(utf8: "\n\(dimension.value)") }
+        output.append(utf8: "\n\(vertices.count) \(faces.count) 0\n")
         for (index, vertex) in vertices.enumerated() {
-            if index.isMultiple(of: Self.pace) {
-                try pause(.vertex(index))
-                pass()
-            }
+            if index.isMultiple(of: Self.pace) { try pause(.vertex(index)) }
             var separator = ""
             func append(_ word: String) {
-                text += separator
-                text += word
+                output.append(utf8: separator)
+                output.append(utf8: word)
                 separator = " "
             }
             for coordinate in vertex.position { append(number(coordinate)) }
@@ -79,18 +68,15 @@ extension Geomview.OFF {
                 append(number(texture.x))
                 append(number(texture.y))
             }
-            text += "\n"
+            output.append(utf8: "\n")
         }
         for (index, face) in faces.enumerated() {
-            if index.isMultiple(of: Self.pace) {
-                try pause(.face(index))
-                pass()
-            }
+            if index.isMultiple(of: Self.pace) { try pause(.face(index)) }
             func append(_ word: String) {
-                text += " "
-                text += word
+                output.append(utf8: " ")
+                output.append(utf8: word)
             }
-            text += String(face.vertices.count)
+            output.append(utf8: String(face.vertices.count))
             for index in face.vertices { append(String(Int(bitPattern: index))) }
             switch face.color {
             case nil: break
@@ -106,9 +92,8 @@ extension Geomview.OFF {
                 append(Self.real(blue))
                 if let alpha { append(Self.real(alpha)) }
             }
-            text += "\n"
+            output.append(utf8: "\n")
         }
-        pass()
     }
 
     private static func real(_ number: Double) -> String {
@@ -121,8 +106,8 @@ extension Geomview.OFF {
         into output: inout [Byte],
         pause: (Error.Place) throws(Failure) -> Void
     ) throws(Failure) {
-        if let dimension = header.dimension { Self.append(" \(dimension.value)", to: &output) }
-        Self.append(" BINARY\n", to: &output)
+        if let dimension = header.dimension { output.append(utf8: " \(dimension.value)") }
+        output.append(utf8: " BINARY\n")
         for count in [vertices.count, faces.count, 0] { Self.append(count, to: &output) }
         for (index, vertex) in vertices.enumerated() {
             if index.isMultiple(of: Self.pace) { try pause(.vertex(index)) }
