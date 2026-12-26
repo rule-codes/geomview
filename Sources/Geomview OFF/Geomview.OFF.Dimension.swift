@@ -1,5 +1,5 @@
 extension Geomview.OFF {
-    @frozen public struct Dimension: Hashable, Sendable {
+    @frozen public struct Dimension: Hashable {
         public let value: Int32
 
         public init?(_ value: Int32) {

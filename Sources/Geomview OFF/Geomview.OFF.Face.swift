@@ -1,7 +1,7 @@
 public import Index
 
 extension Geomview.OFF {
-    @frozen public struct Face: Hashable, Sendable {
+    @frozen public struct Face: Hashable {
         public var vertices: [Index<Vertex>]
         public var color: Color?
 

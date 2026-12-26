@@ -1,5 +1,5 @@
 extension Geomview.OFF.Vertex {
-    @frozen public struct Color: Hashable, Sendable {
+    @frozen public struct Color: Hashable {
         public var red: Double
         public var green: Double
         public var blue: Double

@@ -1,5 +1,5 @@
 extension Geomview.OFF {
-    @frozen public struct Header: Hashable, Sendable {
+    @frozen public struct Header: Hashable {
         public let prefixes: Set<Prefix>
         public let dimension: Dimension?
         public let encoding: Encoding

@@ -1,7 +1,7 @@
 public import Byte
 
 extension Geomview.OFF {
-    @frozen public struct Comment: Hashable, Sendable {
+    @frozen public struct Comment: Hashable {
         public let bytes: [Byte]
 
         public init?(_ bytes: [Byte]) {

@@ -1,5 +1,5 @@
 extension Geomview.OFF.Error {
-    @frozen public enum Reason: Hashable, Sendable {
+    @frozen public enum Reason: Hashable {
         case keyword
         case dimension
         case count

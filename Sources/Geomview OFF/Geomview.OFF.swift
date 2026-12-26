@@ -1,5 +1,5 @@
 extension Geomview {
-    @frozen public struct OFF: Hashable, Sendable {
+    @frozen public struct OFF: Hashable {
         public let header: Header
         public let comments: [Comment]
         public let vertices: [Vertex]

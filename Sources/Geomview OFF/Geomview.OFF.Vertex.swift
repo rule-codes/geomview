@@ -2,7 +2,7 @@ public import Point
 public import Vector
 
 extension Geomview.OFF {
-    @frozen public struct Vertex: Hashable, Sendable {
+    @frozen public struct Vertex: Hashable {
         public var position: [Double]
         public var normal: Vector<3, Double>?
         public var color: Color?
