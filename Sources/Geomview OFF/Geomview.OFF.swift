@@ -12,10 +12,10 @@ extension Geomview {
             faces: [Face]
         ) throws(Error) {
             for (index, vertex) in vertices.enumerated() {
-                if let reason = header.refusal(of: vertex) { throw Error(reason, at: .vertex(index)) }
+                if let reason = header.refusal(of: vertex, at: index) { throw Error(reason, at: .vertex(index)) }
             }
             for (index, face) in faces.enumerated() {
-                if let reason = header.refusal(of: face, among: vertices.count) {
+                if let reason = header.refusal(of: face, at: index, among: vertices.count) {
                     throw Error(reason, at: .face(index))
                 }
             }

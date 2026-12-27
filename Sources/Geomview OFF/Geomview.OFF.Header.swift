@@ -23,7 +23,8 @@ extension Geomview.OFF.Header {
         Int(dimension?.value ?? 3) + (prefixes.contains(.homogeneous) ? 1 : 0)
     }
 
-    internal func refusal(of vertex: Geomview.OFF.Vertex) -> Geomview.OFF.Error.Reason? {
+    internal func refusal(of vertex: Geomview.OFF.Vertex, at index: Int) -> Geomview.OFF.Error.Reason? {
+        guard index < Int32.max else { return .count }
         guard vertex.position.count == components,
             prefixes.contains(.normal) == (vertex.normal != nil),
             prefixes.contains(.color) == (vertex.color != nil),
@@ -32,15 +33,17 @@ extension Geomview.OFF.Header {
         return vertex.numbers.allSatisfy(holds) ? nil : .number
     }
 
-    internal func refusal(of face: Geomview.OFF.Face, among vertices: Int) -> Geomview.OFF.Error.Reason? {
-        guard !face.vertices.isEmpty else { return .corners }
-        guard face.vertices.allSatisfy({ Int(bitPattern: $0) < vertices }) else { return .index }
+    internal func refusal(of face: Geomview.OFF.Face, at index: Int, among vertices: Int) -> Geomview.OFF.Error.Reason? {
+        guard index < Int32.max else { return .count }
+        guard !face.vertices.isEmpty, Int32(exactly: face.vertices.count) != nil else { return .corners }
+        guard face.vertices.allSatisfy({ (Int(exactly: $0) ?? vertices) < vertices }) else { return .index }
         switch face.color {
         case nil, .integers: return nil
 
         case .index(let index):
-            guard encoding == .binary else { return nil }
-            return Float(exactly: Int(bitPattern: index)) == nil ? .color : nil
+            guard let index = Int(exactly: index) else { return .color }
+            let isExact = encoding == .binary ? Float(exactly: index) != nil : Int32(exactly: index) != nil
+            return isExact ? nil : .color
 
         case .reals(let red, let green, let blue, let alpha):
             return [red, green, blue, alpha ?? 0].allSatisfy(holds) ? nil : .color

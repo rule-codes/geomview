@@ -192,6 +192,13 @@ extension `Geomview.OFF Tests` {
         )
         let color = OFF.Face.Color.reals(red: 1, green: 0, blue: Double(Float(0.2)), alpha: 1)
         #expect(try OFF.parse(document.serialize()).faces.map(\.color) == [color])
+        let opaque = try OFF(
+            header: document.header,
+            vertices: document.vertices,
+            faces: [OFF.Face([0], color: .integers(red: 0, green: 255, blue: 0))]
+        )
+        let green = OFF.Face.Color.reals(red: 0, green: 1, blue: 0)
+        #expect(try OFF.parse(opaque.serialize()).faces.map(\.color) == [green])
     }
 }
 
@@ -228,11 +235,12 @@ extension `Geomview.OFF Tests` {
             ("OFF\n3 2 0\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n", .truncated, 7),
             ("OFF\n3 0 0\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n", .excess, 6), ("OFF\n-1 0 0\n", .count, 2),
             ("OFF\n1 x 0\n", .count, 2), ("OFF\n1 0\n0 0 0\n", .truncated, 4), ("\nNCOFF\n0 0 0\n", .keyword, 2),
-            ("off 0 0 0\n", .keyword, 1), ("OFF BINARY 0 0 0\n", .keyword, 1), ("nOFF\n0\n0 0 0\n", .dimension, 2),
-            ("OFF 1 0 0\n0 0\nnan\n", .number, 3), ("OFF 1 0 0\n0 0 0x1\n", .number, 2),
+            ("off 0 0 0\n", .keyword, 1), ("-1 0 0\n", .count, 1), ("OFF BINARY", .truncated, 1), ("OFF BINARY 0 0 0\n", .keyword, 1), ("nOFF\n0\n0 0 0\n", .dimension, 2),
+            ("OFF 1 0 0\n0 0\nnan\n", .number, 3), ("OFF 1 0 0\n0 0 0x1\n", .number, 2), ("OFF\r\n1 0 0\r\n0 x 0\r\n", .number, 3),
+            ("OFF\r1 0 0\r0 x 0\r", .number, 3),
             ("OFF 1 0 0\n0 0 1e999\n", .number, 2), ("OFF 1 1 0\n0 0 0\n1 1\n", .index, 3),
             ("OFF 1 1 0\n0 0 0\n1 -1\n", .index, 3), ("OFF 1 1 0\n0 0 0\n0\n", .corners, 3),
-            ("OFF 1 1 0\n0 0 0\n1 0 1 2\n", .color, 3), ("OFF 1 1 0\n0 0 0\n1 0 1 2 3 4 5\n", .color, 3),
+            ("OFF 1 1 0\n0 0 0\n1 0 1 2\n", .color, 3), ("OFF 1 1 0\n0 0 0\n1 0 .1 .2\n", .color, 3), ("OFF 1 1 0\n0 0 0\n1 0 1 2 3 4 5\n", .color, 3),
             ("OFF 1 1 0\n0 0 0\n1 0 256 0 0\n", .color, 3), ("OFF 1 1 0\n0 0 0\n1 0 0.5\n", .color, 3),
             ("OFF 1 1 0\n0 0 0\n1 0 0.5 0 red\n", .color, 3), ("OFF 1 1 0\n0 0 0\n1 0 -1\n", .color, 3),
             ("OFF 2147483647 0 0\n0 0 0\n", .truncated, 3), ("nOFF 2147483647 0 0 0", .dimension, 1),
@@ -247,6 +255,8 @@ extension `Geomview.OFF Tests` {
             ([UInt32.max, 0, 0], .count, 11), ([1, 0, 0, 0x7FC0_0000, 0, 0], .number, 23),
             ([1, 1, 0, 0, 0, 0, 0], .corners, 35), ([1, 1, 0, 0, 0, 0, 1, 1], .index, 39),
             ([1, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0], .color, 43), ([1, 1, 0, 0, 0, 0, 1, 0, 1, 0x3F00_0000], .color, 43),
+            ([1, 1, 0, 0, 0, 0, 1, 0, 1, 0xBF80_0000], .color, 43),
+            ([1, 1, 0, 0, 0, 0, 1, 0, 1, 0x5F00_0000], .color, 43),
         ] as [([UInt32], Geomview.OFF.Error.Reason, Int)]
     )
     func `What does not fit in a binary file is refused with its byte`(
@@ -283,14 +293,28 @@ extension `Geomview.OFF Tests` {
             )
         }
     }
+
+    @Test(arguments: OFF.Encoding.allCases, [UInt(Int32.max) + 1, UInt(Int.max) + 1, UInt.max])
+    func `An index above every count of the format is refused`(_ encoding: Geomview.OFF.Encoding, _ number: UInt) {
+        let header = OFF.Header(encoding: encoding)
+        let point = OFF.Vertex([0, 0, 0])
+        #expect(throws: OFF.Error(.index, at: .face(0))) {
+            try OFF(header: header, vertices: [point], faces: [OFF.Face([Index(_unchecked: Ordinal(number))])])
+        }
+        guard encoding == .ascii || number > UInt(Int.max) else { return }
+        #expect(throws: OFF.Error(.color, at: .face(0))) {
+            let color = OFF.Face.Color.index(Index(_unchecked: Ordinal(number)))
+            _ = try OFF(header: header, vertices: [point], faces: [OFF.Face([0], color: color)])
+        }
+    }
 }
 
 extension `Geomview.OFF Tests` {
-    fileprivate static func second() -> () -> Bool {
+    fileprivate static func cancelling(at question: Int) -> () -> Bool {
         var asked = 0
         return {
             asked += 1
-            return asked == 2
+            return asked == question
         }
     }
 
@@ -309,14 +333,20 @@ extension `Geomview.OFF Tests` {
 
     @Test(arguments: OFF.Encoding.allCases)
     func `Reading and writing stop when they are cancelled`(_ encoding: Geomview.OFF.Encoding) throws {
-        let document = try OFF(header: OFF.Header(encoding: encoding), vertices: Self.vertices(2000), faces: [])
-        let reading = #expect(throws: OFF.Error.self) {
-            try OFF.parse(document.serialize(), isCancelled: Self.second())
+        let header = OFF.Header(encoding: encoding)
+        let points = try OFF(header: header, vertices: Self.vertices(2000), faces: [])
+        let faces = [OFF.Face](repeating: OFF.Face([0]), count: 2000)
+        let dots = try OFF(header: header, vertices: Self.vertices(1), faces: faces)
+        for (document, question, line, byte, place) in [
+            (points, 2, 514, 23 + 512 * 12, .vertex(512)), (dots, 3, 515, 23 + 12 + 512 * 12, .face(512)),
+        ] as [(OFF, Int, Int, Int, OFF.Error.Place)] {
+            let stopped = encoding == .binary ? OFF.Error.Place.byte(byte) : .line(line)
+            #expect(throws: OFF.Error(.cancelled, at: stopped)) {
+                try OFF.parse(document.serialize(), isCancelled: Self.cancelling(at: question))
+            }
+            #expect(throws: OFF.Error(.cancelled, at: place)) {
+                try document.serialize(isCancelled: Self.cancelling(at: question)) { "\($0)" }
+            }
         }
-        let writing = #expect(throws: OFF.Error.self) {
-            try document.serialize(isCancelled: Self.second()) { "\($0)" }
-        }
-        #expect(reading?.reason == .cancelled)
-        #expect(writing == OFF.Error(.cancelled, at: .vertex(512)))
     }
 }

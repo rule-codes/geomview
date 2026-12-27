@@ -1,4 +1,3 @@
-internal import Binary
 internal import Byte
 internal import Index
 internal import Point
@@ -6,25 +5,24 @@ internal import Vector
 
 extension Geomview.OFF {
     internal struct Scanner {
-        internal let bytes: [Byte]
+        private var rest: ArraySlice<Byte>
         internal var encoding = Encoding.ascii
         internal private(set) var comments: [Comment] = []
-        private var position = 0
         private var line = 1
 
         internal init(_ bytes: [Byte]) {
-            self.bytes = bytes
+            self.rest = bytes[...]
         }
     }
 }
 
 extension Geomview.OFF.Scanner {
-    internal var place: Geomview.OFF.Error.Place { encoding == .binary ? .byte(position) : .line(line) }
+    internal var place: Geomview.OFF.Error.Place { encoding == .binary ? .byte(rest.startIndex) : .line(line) }
 
     private var isAtBreak: Bool {
-        switch bytes[position].bitPattern {
+        switch rest.first?.bitPattern {
         case 0x0A: true
-        case 0x0D: position + 1 == bytes.endIndex || bytes[position + 1].bitPattern != 0x0A
+        case 0x0D: rest.dropFirst().first?.bitPattern != 0x0A
         default: false
         }
     }
@@ -34,29 +32,24 @@ extension Geomview.OFF.Scanner {
     }
 
     private mutating func isAtEndOfLine() -> Bool {
-        while position < bytes.count, Self.isBlank(bytes[position]), !isAtBreak { position += 1 }
-        guard position < bytes.count else { return true }
-        guard bytes[position].bitPattern == 0x23 else { return isAtBreak }
-        let start = position + 1
-        while position < bytes.count, bytes[position].bitPattern != 0x0A, bytes[position].bitPattern != 0x0D {
-            position += 1
-        }
-        if let comment = Geomview.OFF.Comment(Array(bytes[start..<position])) { comments.append(comment) }
-        while position < bytes.count, !isAtBreak { position += 1 }
+        while let byte = rest.first, Self.isBlank(byte), !isAtBreak { rest = rest.dropFirst() }
+        guard let byte = rest.first else { return true }
+        guard byte.bitPattern == 0x23 else { return isAtBreak }
+        let text = rest.dropFirst().prefix { $0.bitPattern != 0x0A && $0.bitPattern != 0x0D }
+        if let comment = Geomview.OFF.Comment(Array(text)) { comments.append(comment) }
+        rest = rest.dropFirst().dropFirst(text.count)
+        while !rest.isEmpty, !isAtBreak { rest = rest.dropFirst() }
         return true
     }
 
     private mutating func word() -> String? {
         while isAtEndOfLine() {
-            guard position < bytes.count else { return nil }
-            position += 1
+            guard rest.popFirst() != nil else { return nil }
             line += 1
         }
-        let start = position
-        while position < bytes.count, !Self.isBlank(bytes[position]), bytes[position].bitPattern != 0x23 {
-            position += 1
-        }
-        return String(decoding: bytes[start..<position].lazy.map(\.bitPattern), as: UTF8.self)
+        let word = rest.prefix { !Self.isBlank($0) && $0.bitPattern != 0x23 }
+        rest = rest.dropFirst(word.count)
+        return String(decoding: word.lazy.map(\.bitPattern), as: UTF8.self)
     }
 
     private mutating func required() throws(Geomview.OFF.Error) -> String {
@@ -64,10 +57,12 @@ extension Geomview.OFF.Scanner {
         return word
     }
 
-    private mutating func field() throws(Geomview.OFF.Error) -> ArraySlice<Byte> {
-        guard bytes.count - position >= 4 else { throw Geomview.OFF.Error(.truncated, at: place) }
-        defer { position += 4 }
-        return bytes[position..<(position + 4)]
+    private mutating func field() throws(Geomview.OFF.Error) -> UInt32 {
+        let place = place
+        guard let first = rest.popFirst(), let second = rest.popFirst(), let third = rest.popFirst(),
+            let fourth = rest.popFirst()
+        else { throw Geomview.OFF.Error(.truncated, at: place) }
+        return [first, second, third, fourth].reduce(0) { $0 << 8 | UInt32($1.bitPattern) }
     }
 }
 
@@ -99,8 +94,7 @@ extension Geomview.OFF.Scanner {
         guard ahead.word() == "BINARY" else { return }
         self = ahead
         guard isAtEndOfLine() else { throw Geomview.OFF.Error(.keyword, at: place) }
-        guard position < bytes.count else { throw Geomview.OFF.Error(.truncated, at: place) }
-        position += 1
+        guard rest.popFirst() != nil else { throw Geomview.OFF.Error(.truncated, at: place) }
         encoding = .binary
     }
 
@@ -112,14 +106,8 @@ extension Geomview.OFF.Scanner {
 
 extension Geomview.OFF.Scanner {
     internal mutating func integer(_ reason: Geomview.OFF.Error.Reason) throws(Geomview.OFF.Error) -> Int32 {
-        let place = place
-        if encoding == .binary {
-            guard let number = Int32(bytes: try field(), endianness: .big) else {
-                throw Geomview.OFF.Error(reason, at: place)
-            }
-            return number
-        }
-        guard let number = Int32(try required()) else { throw Geomview.OFF.Error(reason, at: self.place) }
+        if encoding == .binary { return Int32(bitPattern: try field()) }
+        guard let number = Int32(try required()) else { throw Geomview.OFF.Error(reason, at: place) }
         return number
     }
 
@@ -133,9 +121,8 @@ extension Geomview.OFF.Scanner {
     private mutating func real() throws(Geomview.OFF.Error) -> Double {
         let place = place
         if encoding == .binary {
-            guard let number = Float(bytes: try field(), endianness: .big), number.isFinite else {
-                throw Geomview.OFF.Error(.number, at: place)
-            }
+            let number = Float(bitPattern: try field())
+            guard number.isFinite else { throw Geomview.OFF.Error(.number, at: place) }
             return Double(number)
         }
         guard let number = Self.real(try required()) else { throw Geomview.OFF.Error(.number, at: self.place) }
@@ -152,8 +139,8 @@ extension Geomview.OFF.Scanner {
 extension Geomview.OFF.Scanner {
     internal mutating func vertex(_ header: Geomview.OFF.Header) throws(Geomview.OFF.Error) -> Geomview.OFF.Vertex {
         var position: [Double] = []
-        position.reserveCapacity(min(header.components, bytes.count - self.position))
-        for _ in 0..<header.components { position.append(try real()) }
+        position.reserveCapacity(min(header.components, rest.count))
+        while position.count < header.components { position.append(try real()) }
         var vertex = Geomview.OFF.Vertex(position)
         if header.prefixes.contains(.normal) {
             vertex.normal = Vector(x: try real(), y: try real(), z: try real())
@@ -175,11 +162,11 @@ extension Geomview.OFF.Scanner {
         let corners = try integer(.corners)
         guard corners > 0 else { throw Geomview.OFF.Error(.corners, at: encoding == .binary ? place : self.place) }
         var indices: [Index<Geomview.OFF.Vertex>] = []
-        indices.reserveCapacity(min(Int(corners), bytes.count - position))
+        indices.reserveCapacity(min(Int(corners), rest.count))
         for _ in 0..<corners {
             place = self.place
             let index = Int(try integer(.index))
-            guard (0..<vertices).contains(index) else {
+            guard index >= 0, index < vertices else {
                 throw Geomview.OFF.Error(.index, at: encoding == .binary ? place : self.place)
             }
             indices.append(Index(_unchecked: Ordinal(UInt(index))))
@@ -193,8 +180,8 @@ extension Geomview.OFF.Scanner {
         case 0: return nil
 
         case 1:
-            guard let index = UInt(exactly: try real()) else { throw Geomview.OFF.Error(.color, at: place) }
-            return .index(Index(_unchecked: Ordinal(index)))
+            guard let index = Int(exactly: try real()), index >= 0 else { throw Geomview.OFF.Error(.color, at: place) }
+            return .index(Index(_unchecked: Ordinal(UInt(index))))
 
         case 3: return .reals(red: try real(), green: try real(), blue: try real())
         case 4: return .reals(red: try real(), green: try real(), blue: try real(), alpha: try real())
@@ -219,10 +206,10 @@ extension Geomview.OFF.Face.Color {
             self = .index(Index(_unchecked: Ordinal(UInt(index))))
             return
         }
-        guard words.count == 3 || words.count == 4 else { return nil }
+        guard words.count <= 4 else { return nil }
         if integers.count == words.count {
             let levels = integers.compactMap { UInt8(exactly: $0) }
-            guard levels.count == words.count else { return nil }
+            guard levels.count >= 3, levels.count == words.count else { return nil }
             self = .integers(
                 red: levels[0],
                 green: levels[1],
@@ -231,7 +218,7 @@ extension Geomview.OFF.Face.Color {
             )
         } else {
             let levels = words.compactMap(Geomview.OFF.Scanner.real)
-            guard levels.count == words.count else { return nil }
+            guard levels.count >= 3, levels.count == words.count else { return nil }
             self = .reals(red: levels[0], green: levels[1], blue: levels[2], alpha: levels.count == 4 ? levels[3] : nil)
         }
     }

@@ -16,13 +16,14 @@
             var vertices: [Vertex] = []
             vertices.reserveCapacity(document.vertices.count)
             for (index, vertex) in document.vertices.enumerated() {
-                var position = vertex.position
-                if isHomogeneous {
-                    let divisor = dimension == nil ? position.removeLast() : position.removeFirst()
-                    guard divisor != 0 else { throw Geomview.OFF.Error(.divisor, at: .vertex(index)) }
-                    position = position.map { $0 / divisor }
-                }
-                vertices.append(Point(x: Number(position[0]), y: Number(position[1]), z: Number(position[2])))
+                var numbers = vertex.position.makeIterator()
+                let first = isHomogeneous && dimension != nil ? numbers.next() : 1
+                guard let first, let x = numbers.next(), let y = numbers.next(), let z = numbers.next(),
+                    let last = isHomogeneous && dimension == nil ? numbers.next() : 1,
+                    first != 0, last != 0
+                else { throw Geomview.OFF.Error(.divisor, at: .vertex(index)) }
+                let divisor = first * last
+                vertices.append(Point(x: Number(x / divisor), y: Number(y / divisor), z: Number(z / divisor)))
             }
             var faces: [Polygon<Index<Vertex>>] = []
             faces.reserveCapacity(document.faces.count)

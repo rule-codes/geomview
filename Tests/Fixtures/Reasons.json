@@ -1,0 +1,9 @@
+[
+  {
+    "place": "Sources/Geomview OFF Mesh/Mesh+Geomview.OFF.swift Mesh.init unrun",
+    "digest": "82cfa82c219bfce0",
+    "claim": "unreachable",
+    "reason": "Mesh.init(vertices:faces:) throws only for a corner that is no index of the vertices. Geomview.OFF has one initializer, and there `Header.refusal(of:at:among:)` refuses a face with a corner that is not below the number of vertices. This initializer appends one point for each vertex or throws. The compiler asks for the catch.",
+    "writer": 10013
+  }
+]

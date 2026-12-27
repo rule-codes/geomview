@@ -124,7 +124,7 @@ extension Geomview.OFF {
     }
 
     private static func append(_ count: Int, to output: inout [Byte]) {
-        Int32(count).bytes(into: &output, endianness: .big)
+        Int32(truncatingIfNeeded: count).bytes(into: &output, endianness: .big)
     }
 
     private static func append(_ numbers: [Double], to output: inout [Byte]) {
