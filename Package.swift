@@ -27,6 +27,8 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/point", branch: "main"),
         .package(url: "https://github.com/rule-codes/polygon", branch: "main"),
         .package(url: "https://github.com/rule-codes/vector", branch: "main"),
+        .package(url: "https://github.com/rule-codes/file-system", branch: "main"),
+        .package(url: "https://github.com/rule-codes/standard-library-extensions", branch: "main"),
     ],
     targets: [
         .target(name: "Geomview"),
@@ -57,7 +59,10 @@ let package = Package(
                 .product(name: "Byte", package: "byte"),
                 .product(name: "Point", package: "point"),
                 .product(name: "Vector", package: "vector"),
-            ]
+                .product(name: "File System", package: "file-system"),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions"),
+            ],
+            exclude: ["Fixtures"]
         ),
         .testTarget(
             name: "Geomview OFF Mesh Tests",
