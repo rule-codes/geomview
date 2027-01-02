@@ -49,7 +49,7 @@ extension Geomview.OFF.Scanner {
         }
         let word = rest.prefix { !Self.isBlank($0) && $0.bitPattern != 0x23 }
         rest = rest.dropFirst(word.count)
-        return String(decoding: word.lazy.map(\.bitPattern), as: UTF8.self)
+        return String(decoding: word, as: UTF8.self)
     }
 
     private mutating func required() throws(Geomview.OFF.Error) -> String {

@@ -18,5 +18,5 @@ extension Geomview.OFF.Comment {
 }
 
 extension Geomview.OFF.Comment: CustomStringConvertible {
-    public var description: String { String(decoding: bytes.lazy.map(\.bitPattern), as: UTF8.self) }
+    public var description: String { String(decoding: bytes, as: UTF8.self) }
 }
